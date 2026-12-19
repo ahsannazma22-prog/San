@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scanner Kasir POS UMKM — San</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen p-3 sm:p-5">
+  <div class="max-w-3xl mx-auto space-y-4">
+
+    <div class="bg-slate-900 text-white p-4 rounded-2xl flex flex-wrap items-center justify-between gap-2 shadow">
+      <div>
+        <h1 class="font-extrabold text-base tracking-tight">POS UMKM Scanner Kamera</h1>
+        <p class="text-xs text-slate-400">GitHub Pages (San) → Google Apps Script Web App</p>
+      </div>
+      <button type="button" onclick="muatProduk()" class="px-3.5 py-2 bg-sky-500 hover:bg-sky-600 rounded-xl text-xs font-bold transition">
+        Sinkron Stok
+      </button>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3 shadow-sm">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-bold text-slate-600">URL Web App Apps Script (/exec)</label>
+          <input id="apiUrl" type="url"
+            value="https://script.google.com/macros/s/AKfycbzJzb0of1tYpsyQWZ_uZ7E9ImZhDFrGcevJLI8JsYINXHmniXmQU1gmJ92sqJwJ1iRx/exec"
+            class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-sky-500 outline-none">
+        </div>
+        <div>
+          <label class="text-xs font-bold text-slate-600">Token (sama dengan Code.gs)</label>
+          <input id="apiToken" type="text" value="cihamerang"
+            class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono focus:ring-2 focus:ring-sky-500 outline-none">
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span id="statusStok" class="text-[11px] text-slate-500 font-semibold">Belum sinkron</span>
+        <button type="button" onclick="simpanKonfig()" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition">
+          Simpan Konfigurasi
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-bold text-sm">Scan Barcode</span>
+        <div class="flex flex-wrap gap-2">
+          <select id="facingMode" class="px-2.5 py-1.5 border border-slate-300 rounded-xl text-xs font-semibold bg-white">
+            <option value="environment">Kamera Belakang</option>
+            <option value="user">Kamera Depan</option>
+          </select>
+          <button type="button" onclick="toggleKamera()" id="btnKamera"
+            class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition">
+            Aktifkan Kamera
+          </button>
+          <label class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold cursor-pointer transition">
+            Foto Label
+            <input type="file" accept="image/*" capture="environment" class="hidden" onchange="scanDariFoto(event)">
+          </label>
+        </div>
+      </div>
+
+      <div class="relative rounded-xl overflow-hidden bg-slate-950 min-h-[210px] flex items-center justify-center text-xs text-slate-400">
+        <video id="chromeVideo" playsinline muted class="hidden w-full max-h-[300px] object-cover"></video>
+        <div id="reader" class="hidden w-full"></div>
+        <span id="cameraIdleText">Kamera belum aktif</span>
+      </div>
+
+      <form onsubmit="tambahManual(event)" class="flex gap-2">
+        <input id="inputManual" type="text" list="daftarProduk" autocomplete="off"
+          placeholder="Ketik / scan USB barcode atau nama barang..."
+          class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none">
+        <datalist id="daftarProduk"></datalist>
+        <button type="submit" class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold">
+          Tambah
+        </button>
+      </form>
+    </div>
+
+    <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-4 shadow-sm">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-sm">Keranjang Transaksi</h2>
+        <button type="button" onclick="kosongkanCart()" class="text-xs font-bold text-rose-600 hover:text-rose-700">
+          Kosongkan
+        </button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 border-b text-slate-500 uppercase">
+            <tr>
+              <th class="p-2">Barang</th>
+              <th class="p-2 text-right">Harga</th>
+              <th class="p-2 text-center">Qty</th>
+              <th class="p-2 text-right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody id="cartBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+
+      <div class="flex justify-between items-center font-extrabold text-base pt-2 border-t">
+        <span>Total</span>
+        <span id="totalText" class="text-indigo-700">Rp 0</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs font-bold text-slate-600">Uang Diterima</label>
+          <input id="uangBayar" type="number" min="0" step="500" oninput="hitungKembali()"
+            class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-xl text-sm font-bold">
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" onclick="setUangPas()" class="px-2.5 py-1 bg-indigo-100 text-indigo-700 rounded-lg text-[11px] font-bold">Uang Pas</button>
+            <button type="button" onclick="tambahUang(20000)" class="px-2.5 py-1 bg-slate-100 rounded-lg text-[11px] font-semibold">+20rb</button>
+            <button type="button" onclick="tambahUang(50000)" class="px-2.5 py-1 bg-slate-100 rounded-lg text-[11px] font-semibold">+50rb</button>
+            <button type="button" onclick="tambahUang(100000)" class="px-2.5 py-1 bg-slate-100 rounded-lg text-[11px] font-semibold">+100rb</button>
+          </div>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex flex-col justify-center">
+          <div class="text-[11px] font-bold text-emerald-700">Kembalian</div>
+          <div id="kembaliText" class="text-xl font-black text-emerald-700">Rp 0</div>
+        </div>
+      </div>
+
+      <button type="button" onclick="kirimTransaksi()" id="btnKirim"
+        class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-sm transition">
+        Kirim Transaksi ke Google Sheets
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbzJzb0of1tYpsyQWZ_uZ7E9ImZhDFrGcevJLI8JsYINXHmniXmQU1gmJ92sqJwJ1iRx/exec';
+    const DEFAULT_TOKEN = 'cihamerang';
+
+    let produkList = [];
+    let cart = [];
+    let qrScanner = null;
+    let mediaStream = null;
+    let rafId = null;
+    let kameraAktif = false;
+    let lastScan = { code: '', time: 0 };
+
+    const rupiah = (n) => 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const savedUrl = localStorage.getItem('san_pos_api_url') || DEFAULT_API_URL;
+      const savedToken = localStorage.getItem('san_pos_api_token') || DEFAULT_TOKEN;
+      document.getElementById('apiUrl').value = savedUrl;
+      document.getElementById('apiToken').value = savedToken;
+      renderCart();
+      muatProduk(true);
+    });
+
+    function simpanKonfig() {
+      const url = document.getElementById('apiUrl').value.trim() || DEFAULT_API_URL;
+      const token = document.getElementById('apiToken').value.trim() || DEFAULT_TOKEN;
+      localStorage.setItem('san_pos_api_url', url);
+      localStorage.setItem('san_pos_api_token', token);
+      Swal.fire('Tersimpan', 'URL Web App dan token disimpan di Chrome.', 'success');
+      muatProduk();
+    }
+
+    async function callApi(body) {
+      const url = (document.getElementById('apiUrl').value.trim() || DEFAULT_API_URL);
+      const token = (document.getElementById('apiToken').value.trim() || DEFAULT_TOKEN);
+
+      const res = await fetch(url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...body, token })
+      });
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        throw new Error('Respons bukan JSON. Cek akses Web App (Anyone) & deploy Versi baru.');
+      }
+    }
+
+    async function muatProduk(silent = false) {
+      try {
+        const data = await callApi({ action: 'get_products' });
+        if (data.status === 'success') {
+          produkList = data.produk || [];
+          renderDatalist();
+          document.getElementById('statusStok').textContent = `Tersinkron: ${produkList.length} produk`;
+          if (!silent) {
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `${produkList.length} produk dimuat`, showConfirmButton: false, timer: 1500 });
+          }
+        } else {
+          Swal.fire('Gagal', data.message || 'Gagal memuat produk.', 'error');
+        }
+      } catch (err) {
+        document.getElementById('statusStok').textContent = 'Gagal sinkron';
+        if (!silent) Swal.fire('Error Koneksi', String(err.message || err), 'error');
+      }
+    }
+
+    function renderDatalist() {
+      document.getElementById('daftarProduk').innerHTML = produkList
+        .map(p => `<option value="${p.barcode}">${p.nama} — ${rupiah(p.hargaJual)} (Stok: ${p.stok})</option>`)
+        .join('');
+    }
+
+    function bunyiScan() {
+      if (navigator.vibrate) navigator.vibrate(75);
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 1050;
+        gain.gain.value = 0.06;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.08);
+      } catch (_) {}
+    }
+
+    function onDetected(decodedText) {
+      const code = String(decodedText || '').trim();
+      const now = Date.now();
+      if (!code || (lastScan.code === code && now - lastScan.time < 1300)) return;
+      lastScan = { code, time: now };
+      bunyiScan();
+      tambahItem(code);
+    }
+
+    async function toggleKamera() {
+      const btn = document.getElementById('btnKamera');
+      const videoEl = document.getElementById('chromeVideo');
+      const readerEl = document.getElementById('reader');
+      const idleEl = document.getElementById('cameraIdleText');
+      const facingMode = document.getElementById('facingMode').value;
+
+      if (!kameraAktif) {
+        btn.disabled = true;
+        try {
+          idleEl.classList.add('hidden');
+          if ('BarcodeDetector' in window && navigator.mediaDevices?.getUserMedia) {
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: facingMode } },
+              audio: false
+            });
+            videoEl.srcObject = mediaStream;
+            videoEl.classList.remove('hidden');
+            readerEl.classList.add('hidden');
+            await videoEl.play();
+            kameraAktif = true;
+
+            const detector = new BarcodeDetector({
+              formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'qr_code']
+            });
+            const loop = async () => {
+              if (!kameraAktif) return;
+              if (videoEl.readyState >= 2) {
+                try {
+                  const hits = await detector.detect(videoEl);
+                  if (hits && hits[0]?.rawValue) onDetected(hits[0].rawValue);
+                } catch (_) {}
+              }
+              rafId = requestAnimationFrame(loop);
+            };
+            rafId = requestAnimationFrame(loop);
+          } else {
+            videoEl.classList.add('hidden');
+            readerEl.classList.remove('hidden');
+            if (!qrScanner) qrScanner = new Html5Qrcode('reader');
+            await qrScanner.start(
+              { facingMode },
+              { fps: 12, qrbox: { width: 240, height: 120 } },
+              (text) => onDetected(text),
+              () => {}
+            );
+            kameraAktif = true;
+          }
+          btn.textContent = 'Matikan Kamera';
+          btn.className = 'px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition';
+        } catch (err) {
+          await matikanKamera();
+          Swal.fire('Kamera Gagal', String(err), 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      } else {
+        await matikanKamera();
+        btn.textContent = 'Aktifkan Kamera';
+        btn.className = 'px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition';
+      }
+    }
+
+    async function matikanKamera() {
+      kameraAktif = false;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      const videoEl = document.getElementById('chromeVideo');
+      const readerEl = document.getElementById('reader');
+      videoEl.pause();
+      videoEl.srcObject = null;
+      videoEl.classList.add('hidden');
+      if (qrScanner) {
+        try { await qrScanner.stop(); await qrScanner.clear(); } catch (_) {}
+        readerEl.classList.add('hidden');
+      }
+      document.getElementById('cameraIdleText').classList.remove('hidden');
+    }
+
+    async function scanDariFoto(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        if ('BarcodeDetector' in window) {
+          const bitmap = await createImageBitmap(file);
+          const detector = new BarcodeDetector();
+          const res = await detector.detect(bitmap);
+          if (res && res[0]?.rawValue) {
+            onDetected(res[0].rawValue);
+            return;
+          }
+        }
+        const tempScanner = new Html5Qrcode('reader');
+        const decodedText = await tempScanner.scanFile(file, true);
+        onDetected(decodedText);
+      } catch (_) {
+        Swal.fire('Tidak Terbaca', 'Barcode pada foto kurang jelas.', 'warning');
+      } finally {
+        e.target.value = '';
+      }
+    }
+
+    function tambahManual(e) {
+      e.preventDefault();
+      const el = document.getElementById('inputManual');
+      const val = el.value.trim();
+      if (!val) return;
+      tambahItem(val);
+      el.value = '';
+    }
+
+    function tambahItem(kodeAtauNama) {
+      const key = String(kodeAtauNama).trim();
+      const p = produkList.find(x =>
+        String(x.barcode).trim() === key ||
+        String(x.nama).trim().toUpperCase() === key.toUpperCase()
+      );
+      if (!p) {
+        return Swal.fire('Tidak Ditemukan', `Produk "${key}" tidak ada di POS_Produk.`, 'warning');
+      }
+      if (Number(p.stok) <= 0) {
+        return Swal.fire('Stok Habis', `${p.nama} stoknya 0.`, 'error');
+      }
+      const ada = cart.find(x => x.barcode === p.barcode);
+      if (ada) {
+        if (ada.qty + 1 > Number(p.stok)) {
+          return Swal.fire('Batas Stok', `Sisa stok ${p.stok}.`, 'warning');
+        }
+        ada.qty++;
+      } else {
+        cart.push({
+          barcode: p.barcode,
+          nama: p.nama,
+          hargaJual: Number(p.hargaJual) || 0,
+          qty: 1,
+          maxStok: Number(p.stok) || 0
+        });
+      }
+      renderCart();
+    }
+
+    function ubahQty(barcode, delta) {
+      const item = cart.find(x => x.barcode === barcode);
+      if (!item) return;
+      const next = item.qty + delta;
+      if (next <= 0) cart = cart.filter(x => x.barcode !== barcode);
+      else if (next <= item.maxStok) item.qty = next;
+      renderCart();
+    }
+
+    function kosongkanCart() {
+      cart = [];
+      document.getElementById('uangBayar').value = '';
+      renderCart();
+    }
+
+    function totalCart() {
+      return cart.reduce((s, i) => s + i.qty * i.hargaJual, 0);
+    }
+
+    function setUangPas() {
+      document.getElementById('uangBayar').value = totalCart();
+      hitungKembali();
+    }
+
+    function tambahUang(nominal) {
+      const el = document.getElementById('uangBayar');
+      el.value = (parseFloat(el.value) || 0) + nominal;
+      hitungKembali();
+    }
+
+    function renderCart() {
+      const tbody = document.getElementById('cartBody');
+      if (cart.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-slate-400">Keranjang kosong</td></tr>';
+      } else {
+        tbody.innerHTML = cart.map(i => `
+          <tr>
+            <td class="p-2">
+              <div class="font-bold">${i.nama}</div>
+              <div class="text-[10px] font-mono text-slate-400">${i.barcode}</div>
+            </td>
+            <td class="p-2 text-right">${rupiah(i.hargaJual)}</td>
+            <td class="p-2 text-center">
+              <button type="button" onclick="ubahQty('${i.barcode}', -1)" class="px-2 py-0.5 border rounded font-bold">-</button>
+              <span class="px-2 font-bold">${i.qty}</span>
+              <button type="button" onclick="ubahQty('${i.barcode}', 1)" class="px-2 py-0.5 border rounded font-bold">+</button>
+            </td>
+            <td class="p-2 text-right font-bold">${rupiah(i.qty * i.hargaJual)}</td>
+          </tr>
+        `).join('');
+      }
+      document.getElementById('totalText').textContent = rupiah(totalCart());
+      hitungKembali();
+    }
+
+    function hitungKembali() {
+      const total = totalCart();
+      const bayar = parseFloat(document.getElementById('uangBayar').value) || 0;
+      const kembali = bayar - total;
+      document.getElementById('kembaliText').textContent = kembali >= 0
+        ? rupiah(kembali)
+        : 'Kurang ' + rupiah(Math.abs(kembali));
+    }
+
+    async function kirimTransaksi() {
+      if (cart.length === 0) return Swal.fire('Kosong', 'Scan barang terlebih dahulu.', 'warning');
+      const total = totalCart();
+      const bayar = parseFloat(document.getElementById('uangBayar').value) || 0;
+      if (bayar < total) return Swal.fire('Kurang', 'Uang diterima kurang dari total.', 'warning');
+
+      const btn = document.getElementById('btnKirim');
+      btn.disabled = true;
+      btn.textContent = 'Mengirim...';
+      try {
+        const res = await callApi({
+          action: 'save_transaction',
+          payload: { items: cart, totalBelanja: total, uangDiterima: bayar, kembalian: bayar - total }
+        });
+        if (res.status === 'success') {
+          produkList = res.produk || produkList;
+          renderDatalist();
+          kosongkanCart();
+          Swal.fire('Berhasil', `Nota ${res.noNota} tersimpan. Kembalian: ${rupiah(bayar - total)}`, 'success');
+        } else {
+          Swal.fire('Gagal', res.message || 'Gagal menyimpan transaksi.', 'error');
+        }
+      } catch (err) {
+        Swal.fire('Error', String(err.message || err), 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Kirim Transaksi ke Google Sheets';
+      }
+    }
+  </script>
+</body>
+</html>
